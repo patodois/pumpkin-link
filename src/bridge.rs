@@ -228,6 +228,12 @@ impl Bridge {
         self.link.as_ref().is_some_and(Link::is_connected)
     }
 
+    /// The collision datagrams the link sends at most per tick, from the receive buffer the system granted its UDP
+    /// socket (contract section 9.5, revision 9): 32, 8 on a stock Linux. `None` while the link is stopped.
+    pub fn collision_burst(&self) -> Option<usize> {
+        self.link.as_ref().map(Link::collision_burst)
+    }
+
     /// The control port actually bound (host) or being connected to (guest).
     pub fn control_port(&self) -> Option<u16> {
         self.link

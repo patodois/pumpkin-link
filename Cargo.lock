@@ -274,7 +274,7 @@ checksum = "69cdb34c158ceb288df11e18b4bd39de994f6657d83847bdffdbd7f346754b0f"
 [[package]]
 name = "rewrite-bridge"
 version = "0.4.0"
-source = "git+https://github.com/patodois/rewrite-bridge?rev=d03035b#d03035b11e04de5ab9b289bd8c60fb2d25e4f126"
+source = "git+https://github.com/patodois/rewrite-bridge?rev=002d4a1eb67b99cd8da3da506ad3214129a8d0e3#002d4a1eb67b99cd8da3da506ad3214129a8d0e3"
 dependencies = [
  "getrandom",
  "libc",

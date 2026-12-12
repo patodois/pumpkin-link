@@ -8,14 +8,14 @@ says how to work on it.
 `pumpkin-link` is a plugin for the [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin) Minecraft server. It makes the
 server the host or the guest of the rewrite-bridge passthrough link: a local protocol on `127.0.0.1` (TCP control
 lines and UDP datagrams) defined in `docs/CONTRACT.md` of
-[rewrite-bridge](https://github.com/patodois/rewrite-bridge), protocol v1 revision 8. The protocol itself is
+[rewrite-bridge](https://github.com/patodois/rewrite-bridge), protocol v1 revision 9. The protocol itself is
 implemented by `rewrite_bridge::link::Link`; this repository is the bridge between that link and the server.
 
 ## Toolchain
 
 - Rust, edition 2024, minimum version 1.97 (`rust-version` in `Cargo.toml`; CI checks it).
 - The plugin is a WebAssembly component: `rustup target add wasm32-wasip2`.
-- `rewrite-bridge` is a git dependency pinned to one commit (revision 8 is not in a release yet). Change the pin
+- `rewrite-bridge` is a git dependency pinned to one commit (revision 9 is not in a release yet). Change the pin
   only on purpose, and update `Cargo.lock` with it; `scripts/live-test.sh` builds its peers from that same commit.
 - Python 3.9+ for the public-tree gate in `tools/` (standard library only).
 

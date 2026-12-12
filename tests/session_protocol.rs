@@ -6,8 +6,8 @@
 //! `cargo test --target wasm32-wasip2 --no-default-features --test session_protocol`.
 
 use rewrite_bridge::link::{
-    CollisionChunk, Control, Datagram, Event, Header, Link, LinkConfig, MAX_ENTITIES,
-    PROTOCOL_VERSION, Pose, Role, decode_datagram, encode_datagram, now_us,
+    COLLISION_PER_POLL, CollisionChunk, Control, Datagram, Event, Header, Link, LinkConfig,
+    MAX_ENTITIES, PROTOCOL_VERSION, Pose, Role, decode_datagram, encode_datagram, now_us,
 };
 use std::io::{Read, Write};
 use std::net::{TcpStream, UdpSocket};
@@ -846,10 +846,14 @@ fn a_silent_peer_is_lost_within_one_tick_of_the_watchdog_timeout() {
     assert!((1000..=2500).contains(&ms), "{ms} ms");
 }
 
+/// A poll sends the link's collision burst (contract section 9.5, revision 9): 32, or 8 on a stock Linux, whose
+/// receive buffer holds only 26 full chunks.
 #[test]
-fn a_snapshot_goes_out_32_datagrams_per_poll() {
+fn a_snapshot_goes_out_one_burst_per_poll() {
     let mut r = tick_rig(cfg());
     r.received();
+    let burst = r.host.collision_burst();
+    assert!((1..=COLLISION_PER_POLL).contains(&burst), "burst {burst}");
     let tri = [[0.0f32; 3]; 3];
     // 40 chunks of 226 triangles
     let q = r
@@ -861,8 +865,11 @@ fn a_snapshot_goes_out_32_datagrams_per_poll() {
         r.tick();
         per_poll.push(r.received().iter().filter(|(k, _)| *k == 4).count());
     }
-    println!("snapshot {q}: collision datagrams per poll {per_poll:?}");
-    assert_eq!(per_poll, vec![32, 8, 0, 0]);
+    println!("snapshot {q}: collision datagrams per poll {per_poll:?}, burst {burst}");
+    let expected: Vec<usize> = (0..4)
+        .map(|i| burst.min(40usize.saturating_sub(i * burst)))
+        .collect();
+    assert_eq!(per_poll, expected);
 }
 
 #[test]

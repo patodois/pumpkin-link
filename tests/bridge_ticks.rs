@@ -1,7 +1,7 @@
 //! What the bridge does with the link once per server tick: it polls it once. The tick-rate tests of
 //! `session_protocol.rs` drive a `Link` directly, so they cannot tell how often the bridge polls; this one
 //! counts the collision datagrams the bridge puts on the wire in each tick (CONTRACT section 9.5, "Pacing":
-//! at most 32 per poll).
+//! at most the link's collision burst per poll, 32, or 8 on a stock Linux since revision 9).
 
 mod common;
 
@@ -37,7 +37,7 @@ impl Worlds for World {
 }
 
 #[test]
-fn the_bridge_polls_the_link_once_per_tick_so_a_snapshot_goes_out_32_chunks_a_tick() {
+fn the_bridge_polls_the_link_once_per_tick_so_a_snapshot_goes_out_one_burst_a_tick() {
     let mut b = Bridge::new(
         Config {
             port: 0,
@@ -49,6 +49,8 @@ fn the_bridge_polls_the_link_once_per_tick_so_a_snapshot_goes_out_32_chunks_a_ti
     );
     b.start(Role::Host).unwrap();
     let peer = RawGuest::connect(&mut b);
+    let burst = b.collision_burst().unwrap();
+    assert!((1..=COLLISION_PER_POLL).contains(&burst), "burst {burst}");
     let players = [PlayerSample {
         key: "a".into(),
         name: "a".into(),
@@ -60,7 +62,7 @@ fn the_bridge_polls_the_link_once_per_tick_so_a_snapshot_goes_out_32_chunks_a_ti
     let mut sink: Box<dyn GuestSink> = Box::new(NoGuests);
     let mut world = World(Checker);
     // The scan reads one layer a tick (11 for this radius), then the chunks go out: a snapshot of 36 or more
-    // chunks must take at least two ticks of sending.
+    // chunks must take at least two ticks of sending, at a burst of 32 or fewer.
     let mut per_tick = Vec::new();
     let end = Instant::now() + Duration::from_secs(10);
     while Instant::now() < end && per_tick.iter().filter(|n| **n > 0).count() < 2 {
@@ -79,8 +81,8 @@ fn the_bridge_polls_the_link_once_per_tick_so_a_snapshot_goes_out_32_chunks_a_ti
     );
     assert_eq!(
         per_tick.iter().max(),
-        Some(&COLLISION_PER_POLL),
-        "{per_tick:?}"
+        Some(&burst),
+        "burst {burst}: {per_tick:?}"
     );
     b.stop(sink.as_mut());
 }

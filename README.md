@@ -1,7 +1,7 @@
 <h1 align="center"><img src="docs/title.png" alt="pumpkin-link" width="418"></h1>
 
 A plugin for the [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin) Minecraft server that speaks the
-rewrite-bridge passthrough link protocol (`docs/CONTRACT.md`, protocol v1 revision 8, with the optional token of
+rewrite-bridge passthrough link protocol (`docs/CONTRACT.md`, protocol v1 revision 9, with the optional token of
 section 6.2, in [rewrite-bridge](https://github.com/patodois/rewrite-bridge)). With it a server shares
 what a server holds, its players' poses and the collision of the blocks around a player, with another
 game or rewrite on the same machine, and shows that program's entities in the world.
@@ -232,11 +232,12 @@ threads, no memory-mapped files and no way to set a file's mode, so there:
 
 This needs a `rewrite-bridge` that runs on that target (0.3.1 or later; 0.3.0 and earlier panic when a host sees a
 guest's `hello` and cannot connect as a guest). The plugin pins the `rewrite-bridge` commit that implements contract
-revision 8 (`d03035b`; no release carries it yet). What that revision gives a server: before a session a host holds up
+revision 9 (`002d4a1`; no release carries it yet). What revision 8 gives a server: before a session a host holds up
 to four connections that have not sent their first line, so a local process that connects and stays silent cannot keep
 the real guest out; it accepts at most 8 connections per poll and closes at most 16 at a time; while a session is live
 its UDP socket is connected to the peer; error texts quote nothing from a refused line; and pose times of one entity
-never go back.
+never go back. Revision 9 sizes the collision snapshot's burst to the receive buffer the system grants: 32 chunks a
+tick, 8 on a stock Linux, whose buffer holds only 26 (before, a large snapshot never completed there).
 
 ## License
 
