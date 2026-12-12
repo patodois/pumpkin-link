@@ -13,6 +13,8 @@ use std::io::{Read, Write};
 use std::net::{TcpStream, UdpSocket};
 use std::time::{Duration, Instant};
 
+mod common;
+
 struct Rig {
     host: Link,
     tcp: TcpStream,
@@ -43,6 +45,7 @@ impl Rig {
         let tcp = TcpStream::connect(("127.0.0.1", port)).unwrap();
         tcp.set_nonblocking(true).unwrap();
         let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
+        common::request_recv_buffer(&udp);
         udp.set_nonblocking(true).unwrap();
         Self {
             host,

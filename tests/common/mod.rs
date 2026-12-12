@@ -4,7 +4,7 @@
 
 use pumpkin_link::bridge::{Bridge, GuestSink, NoGuests, PlayerSample, Tick, Worlds};
 use rewrite_bridge::link::{
-    Control, Datagram, Header, Hello, decode_datagram, encode_datagram, now_us,
+    Control, Datagram, Header, Hello, RECV_BUFFER_BYTES, decode_datagram, encode_datagram, now_us,
 };
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream, UdpSocket};
@@ -13,6 +13,87 @@ use std::time::{Duration, Instant};
 pub fn localhost(port: u16) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port))
 }
+
+/// Asks the system for the UDP receive buffer that contract section 2 says a receiver should ask for
+/// (`RECV_BUFFER_BYTES`), as the link does for its own socket, so that a raw peer receives like a conforming one.
+/// Best effort: the system may grant less, and the answer is not read. Without it the socket keeps the system's
+/// default (64 KiB on Windows), which holds fewer datagrams than the collision burst a host sends in one poll when
+/// its own request was granted (section 9.5).
+pub fn request_recv_buffer(udp: &UdpSocket) {
+    let bytes = i32::try_from(RECV_BUFFER_BYTES).unwrap_or(i32::MAX);
+    if let Some((level, name)) = so_rcvbuf() {
+        set_socket_option(udp, level, name, bytes);
+    }
+}
+
+/// `(SOL_SOCKET, SO_RCVBUF)` where the values are known (libc is not a dependency of the tests, so they are spelled
+/// out here); `None` elsewhere, Linux on MIPS and SPARC included, and the socket keeps the system's default.
+fn so_rcvbuf() -> Option<(i32, i32)> {
+    let bsd_values = cfg!(any(
+        windows,
+        target_vendor = "apple",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd",
+        target_os = "dragonfly"
+    ));
+    let linux = cfg!(any(target_os = "linux", target_os = "android"));
+    let linux_other_values = cfg!(any(
+        target_arch = "mips",
+        target_arch = "mips64",
+        target_arch = "mips32r6",
+        target_arch = "mips64r6",
+        target_arch = "sparc",
+        target_arch = "sparc64"
+    ));
+    if bsd_values {
+        Some((0xffff, 0x1002))
+    } else if linux && !linux_other_values {
+        Some((1, 8))
+    } else {
+        None
+    }
+}
+
+/// `setsockopt` from the C library the standard library already links (`ws2_32` on Windows).
+#[cfg(unix)]
+fn set_socket_option(udp: &UdpSocket, level: i32, name: i32, value: i32) {
+    use std::os::fd::AsRawFd;
+    unsafe extern "C" {
+        fn setsockopt(fd: i32, level: i32, name: i32, value: *const i32, len: u32) -> i32;
+    }
+    // SAFETY: a valid socket descriptor and a pointer to an i32 that lives through the call, `len` its size.
+    unsafe {
+        setsockopt(
+            udp.as_raw_fd(),
+            level,
+            name,
+            &raw const value,
+            size_of::<i32>() as u32,
+        );
+    }
+}
+
+#[cfg(windows)]
+fn set_socket_option(udp: &UdpSocket, level: i32, name: i32, value: i32) {
+    use std::os::windows::io::AsRawSocket;
+    unsafe extern "system" {
+        fn setsockopt(s: usize, level: i32, name: i32, value: *const i32, len: i32) -> i32;
+    }
+    // SAFETY: a valid socket and a pointer to an i32 that lives through the call, `len` its size.
+    unsafe {
+        setsockopt(
+            udp.as_raw_socket() as usize,
+            level,
+            name,
+            &raw const value,
+            size_of::<i32>() as i32,
+        );
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+fn set_socket_option(_: &UdpSocket, _: i32, _: i32, _: i32) {}
 
 /// One server tick of `b`, with no players and no world, then a short pause.
 pub fn tick(b: &mut Bridge) {
@@ -56,6 +137,7 @@ impl RawGuest {
         let mut tcp = TcpStream::connect(localhost(port)).unwrap();
         tcp.set_nonblocking(true).unwrap();
         let udp = UdpSocket::bind(localhost(0)).unwrap();
+        request_recv_buffer(&udp);
         udp.set_nonblocking(true).unwrap();
         let hello = format!(
             "{{\"type\":\"hello\",\"role\":\"guest\",\"game\":{},\"protocol\":1,\"min_protocol\":1,\
