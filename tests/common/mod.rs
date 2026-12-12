@@ -27,7 +27,8 @@ pub fn request_recv_buffer(udp: &UdpSocket) {
 }
 
 /// `(SOL_SOCKET, SO_RCVBUF)` where the values are known (libc is not a dependency of the tests, so they are spelled
-/// out here); `None` elsewhere, Linux on MIPS and SPARC included, and the socket keeps the system's default.
+/// out here; on WASI they are wasi-libc's, which passes the request to the host); `None` elsewhere, Linux on MIPS and
+/// SPARC included, and the socket keeps the system's default.
 fn so_rcvbuf() -> Option<(i32, i32)> {
     let bsd_values = cfg!(any(
         windows,
@@ -50,13 +51,15 @@ fn so_rcvbuf() -> Option<(i32, i32)> {
         Some((0xffff, 0x1002))
     } else if linux && !linux_other_values {
         Some((1, 8))
+    } else if cfg!(target_os = "wasi") {
+        Some((0x7fff_ffff, 8))
     } else {
         None
     }
 }
 
-/// `setsockopt` from the C library the standard library already links (`ws2_32` on Windows).
-#[cfg(unix)]
+/// `setsockopt` from the C library the standard library already links (`ws2_32` on Windows, wasi-libc on WASI).
+#[cfg(any(unix, target_os = "wasi"))]
 fn set_socket_option(udp: &UdpSocket, level: i32, name: i32, value: i32) {
     use std::os::fd::AsRawFd;
     unsafe extern "C" {
@@ -92,7 +95,7 @@ fn set_socket_option(udp: &UdpSocket, level: i32, name: i32, value: i32) {
     }
 }
 
-#[cfg(not(any(unix, windows)))]
+#[cfg(not(any(unix, windows, target_os = "wasi")))]
 fn set_socket_option(_: &UdpSocket, _: i32, _: i32, _: i32) {}
 
 /// One server tick of `b`, with no players and no world, then a short pause.
